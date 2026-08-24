@@ -64,6 +64,13 @@
     <name>dfs.data.transfer.protection</name>
     <value>authentication</value>
   </property>
+  <property>
+    <name>dfs.datanode.http.address</name>
+    <value>0.0.0.0:9864</value>
+  </property>
+  <!-- BUG FIX: removed dfs.datanode.https.address (was 0.0.0.0:9865).
+       Enabling an HTTPS address without a TLS certificate causes DataNode
+       to fail at startup. This lab does not configure SSL. -->
 
   <!-- Block access tokens: clients never touch the NameNode per block; tokens are signed + expiring -->
   <property>

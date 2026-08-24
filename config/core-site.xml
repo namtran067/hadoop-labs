@@ -34,17 +34,12 @@ RULE:[1:$1@$0](.*@LAB.LOCAL)s/@LAB.LOCAL//
 DEFAULT</value>
   </property>
 
-  <!-- SPNEGO: Web UIs require a Kerberos ticket (production behavior) -->
+  <!-- Web UI authentication: "simple" = no browser ticket required (lab convenience).
+       RPC connections (hdfs/yarn CLI) are still fully Kerberized — kinit is still
+       required for every command. Set to "kerberos" + add spnego keytab config
+       to replicate production SPNEGO behavior (browser will return 401). -->
   <property>
-    <name>hadoop.http.authentication</name>
-    <value>kerberos</value>
-  </property>
-  <property>
-    <name>hadoop.http.authentication.kerberos.principal</name>
-    <value>HTTP/_HOST@LAB.LOCAL</value>
-  </property>
-  <property>
-    <name>hadoop.http.authentication.kerberos.keytab</name>
-    <value>/etc/security/keytabs/http.keytab</value>
+    <name>hadoop.http.authentication.type</name>
+    <value>simple</value>
   </property>
 </configuration>

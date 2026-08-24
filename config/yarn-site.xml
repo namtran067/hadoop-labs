@@ -11,10 +11,12 @@
     <value>mapreduce_shuffle</value>
   </property>
 
-  <!-- Resources each node advertises to YARN: ~7GB machine - ~450MB for daemons/OS -->
+  <!-- Resources each node advertises to YARN.
+       mem_limit in docker-compose = 5g → YARN gets 4096m, leaving ~1g for
+       DataNode + NodeManager JVMs + OS. Raise both together if you have more RAM. -->
   <property>
     <name>yarn.nodemanager.resource.memory-mb</name>
-    <value>6656</value>
+    <value>4096</value>
   </property>
   <property>
     <name>yarn.nodemanager.resource.cpu-vcores</name>
@@ -26,7 +28,7 @@
   </property>
   <property>
     <name>yarn.scheduler.maximum-allocation-mb</name>
-    <value>6656</value>
+    <value>4096</value>
   </property>
 
   <property>
@@ -74,5 +76,9 @@
   <property>
     <name>yarn.nodemanager.webapp.spnego-keytab-file</name>
     <value>/etc/security/keytabs/http.keytab</value>
+  </property>
+  <property>
+    <name>yarn.nodemanager.webapp.authentication.type</name>
+    <value>kerberos</value>
   </property>
 </configuration>

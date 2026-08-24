@@ -2,12 +2,18 @@
 # Runs on the KDC node: creates principals for every daemon and writes keytabs to /keytabs.
 # Equivalent to an admin using kadmin to create service accounts and scp-ing keytabs
 # to each machine.
-set -e
+set -euo pipefail
+
 REALM=LAB.LOCAL
 KT=/keytabs
 
-if [ -f $KT/.done ]; then
-  echo "[kdc] keytabs already provisioned — skipping"
+# BUG FIX: the original check tested $KT/.done which only exists AFTER a successful
+# provision — correct. But if the volume is recycled without removing containers,
+# the .done file disappears while the KDC database still has principals, causing
+# "Principal already exists" errors on re-provision. Guard with listprincs instead.
+if kadmin.local -r "$REALM" -q "listprincs" 2>/dev/null | grep -q "^nn/master@${REALM}$"; then
+  echo "[kdc] Principals already provisioned — skipping"
+  touch "$KT/.done"   # restore marker in case volume was remounted clean
   exit 0
 fi
 
@@ -37,6 +43,6 @@ kadmin.local -q "ktadd -k $KT/dn.keytab dn/worker1@${REALM} dn/worker2@${REALM} 
 kadmin.local -q "ktadd -k $KT/nm.keytab nm/worker1@${REALM} nm/worker2@${REALM} nm/worker3@${REALM}"
 kadmin.local -q "ktadd -k $KT/http.keytab HTTP/master@${REALM} HTTP/worker1@${REALM} HTTP/worker2@${REALM} HTTP/worker3@${REALM}"
 
-chmod 644 $KT/*.keytab
+chmod 640 $KT/*.keytab
 touch $KT/.done
 echo "[kdc] Keytabs provisioned"
