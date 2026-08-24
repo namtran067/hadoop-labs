@@ -1,84 +1,109 @@
-# Hadoop Cluster Lab — 4 máy trên Docker
+# Hadoop Cluster Lab — Kerberized, 5-node on Docker
 
-Hadoop 3.3.6 fully-distributed thu nhỏ: **master** (NameNode + ResourceManager + JobHistory) và **worker1-3** (DataNode + NodeManager). Mỗi container = 1 máy riêng có hostname, ổ đĩa (volume) và daemon tự khởi động như systemd — vận hành bằng đúng lệnh của cluster thật.
+Hadoop 3.3.6 fully-distributed **with security enabled (Kerberos)**: `kdc` (Kerberos KDC) + `master` (NameNode + ResourceManager + JobHistory) + `worker1-3` (DataNode + NodeManager). Each container is a standalone "machine": its own hostname, disk (volume), daemons auto-started like systemd — and now its own **Kerberos identity (principal + keytab)**, just like a production cluster.
 
 ```
-master ── fs.defaultFS / RM hostname (RPC, không phải SSH)
-├── NameNode :9870        ├── ResourceManager :8088
-└── JobHistory :19888
-worker1-3 = DataNode :9864 + NodeManager — mỗi máy 1536MB/2 vcores cho YARN
+kdc (Kerberos) — realm LAB.LOCAL, issues principals + keytabs to every node
+master ── nn/, rm/, jhs/, HTTP/ principals
+worker1-3 ── dn/, nm/, HTTP/ principals
+Every RPC/Web connection now requires a Kerberos ticket: "Security is on"
 ```
 
-## Khởi động
+## RAM requirements
+
+4 nodes × 7GB + KDC ≈ **29GB** → allocate Docker Desktop ≥ 30GB (Settings → Resources → Memory). On smaller machines: lower `mem_limit` and `yarn.nodemanager.resource.memory-mb` (the total for 4 nodes + KDC must fit the memory allotted to Docker).
+
+## Startup (full clean — switching security on requires a re-format)
 
 ```bash
-docker compose up -d --build        # lần đầu tải ~700MB, chờ vài phút
-docker exec master jps              # đợi ~30s: NameNode, ResourceManager, JobHistoryServer
-docker exec master hdfs dfsadmin -report | head -20   # Live datanodes: 3
+docker compose down -v
+docker compose up -d --build
+# The KDC issues keytabs first; nodes wait for them before starting daemons (~1 minute)
+docker ps --format '{{.Names}}: {{.Status}}'   # 5 containers: kdc, master, worker1-3 all Up
+docker exec master jps                          # NameNode, ResourceManager, JobHistoryServer
 ```
 
-Mọi thao tác hàng ngày làm **bên trong master** như một admin thật:
+## Working with the cluster — like an admin on a secured production cluster
 
 ```bash
-docker exec -it master bash
+docker exec -it master bash       # "log into" the master machine
+
+kinit -kt /etc/security/keytabs/root.keytab root   # GET A TICKET — required before anything else
+klist                                              # check the ticket is still valid
 ```
 
-UI: `localhost:9870` (HDFS) · `localhost:8088` (YARN) · `localhost:19888` (JobHistory) · `localhost:9864-9866` (DataNode).
-Mẹo: thêm `127.0.0.1 master worker1 worker2 worker3` vào `/etc/hosts` để các link liên node trong UI mở được từ browser.
-
-## Thao tác cơ bản (chạy trong master)
+Now every command works as usual:
 
 ```bash
+hdfs dfsadmin -report | head -5                   # must show "Security is on"
 hdfs dfs -mkdir -p /user/root
-dd if=/dev/urandom of=/tmp/big.bin bs=1M count=200
-hdfs dfs -put /tmp/big.bin /user/root/
-
-hdfs fsck /user/root/big.bin -files -blocks -locations   # block nằm trên máy nào
+hdfs dfs -put /etc/hosts .
 hadoop jar $HADOOP_HOME/share/hadoop/mapreduce/hadoop-mapreduce-examples-*.jar pi 2 500
 ```
 
-## Các tình huống thực tế để test
+Try running **without** kinit (fresh `docker exec` shell): `hdfs dfs -ls /` fails with `GSSException`/`Failed on local exception` — that is Kerberos blocking you, something that never happened in anonymous mode.
 
-**1. Máy chết đột ngột** — dữ liệu phải sống, cluster tự chữa:
+Tickets expire (default 24h) or after `docker restart master` → run `kinit` again.
+
+## Web UIs now require authentication (SPNEGO)
+
+Your Mac has no ticket in the LAB.LOCAL realm, so several UI pages return 401 — **exactly how production behaves**. Inspect metrics with curl from inside a container (where a ticket exists):
+
+```bash
+docker exec master curl --negotiate -u : "http://master:9870/jmx?qry=Hadoop:service=NameNode,name=NameNodeInfo" | head -40
+docker exec master curl --negotiate -u : "http://master:8088/ws/v1/cluster/info"
+```
+
+## Real-world scenarios to test
+
+**1. Sudden node death** — data must survive, the cluster self-heals:
 ```bash
 docker stop worker2
-docker exec master hdfs dfsadmin -report | grep -E "Live|Dead"    # sau ~66s: Live 2, Dead 1
-docker exec master hdfs fsck / | grep -i under                    # block được re-replicate
-docker start worker2                                              # quay lại: Live 3
+docker exec master hdfs dfsadmin -report | grep -E "Live|Dead"    # after ~66s: Live 2, Dead 1
+docker start worker2                                              # back: Live 3
 ```
 
-**2. Rút máy đúng chuẩn (decommission)** — sao dữ liệu đi trước khi tắt:
+**2. Graceful node removal (decommission):**
 ```bash
 docker exec master bash -c 'echo worker3 > /etc/hadoop/exclude'
-docker exec master hdfs dfsadmin -refreshNodes                   # worker3: Decommissioned
-docker stop worker3
-# phục hồi: docker start worker3 + xóa nội dung exclude + refreshNodes
+docker exec master hdfs dfsadmin -refreshNodes
+# worker3: Decommissioned → only then may you docker stop worker3
 ```
 
-**3. Restart cả cluster** — dữ liệu vẫn nguyên nhờ volumes:
+**3. Full cluster restart** — data survives thanks to volumes:
 ```bash
 docker compose down && docker compose up -d
+docker exec -it master bash -c 'kinit -kt /etc/security/keytabs/root.keytab root && hdfs dfs -ls /user/root'
 ```
 
-**4. Xóa trắng như cluster mới lắp** (mất toàn bộ dữ liệu):
+**4. KDC dies** — a lesson in KDC dependency (production runs replicated KDCs):
 ```bash
-docker compose down -v && docker compose up -d
+docker stop kdc
+# the cluster keeps running on existing tickets/tokens, but you cannot renew or kinit
+docker start kdc
 ```
 
-**5. Thêm máy mới** (mua máy gắn vào cụm): copy khối `worker3` trong `docker-compose.yml` thành `worker4` + volume `dn4`, thêm `worker4` vào `config/workers`, rồi `docker compose up -d --build`. Node mới tự đăng ký; cân bằng bằng `hdfs balancer`.
+**5. Adding a new node** — now includes the Kerberos steps, like production: add a `worker4` service in compose (volume dn4 + keytabs ro + depends_on), add `worker4` to `config/workers`, **and** in `kdc-provision.sh` add principals `dn/worker4`, `nm/worker4`, `HTTP/worker4` and ktadd them into `dn.keytab`/`nm.keytab`/`http.keytab` — then delete the `keytabs` and `kdcdb` volumes to re-provision from scratch.
 
-## Đổi cấu hình
+## Changing configuration
 
-Sửa file trong `config/` → `docker compose up -d --build` — tương đương đẩy cấu hình mới xuống mọi máy rồi restart dịch vụ trong production.
+Edit files in `config/` → `docker compose up -d --build` (metadata persists; `-v` only needed when changing the realm/identities).
 
-## Lỗi hay gặp
+## Common issues
 
-| Triệu chứng | Xử lý |
+| Symptom | Fix |
 |---|---|
-| `Live datanodes: 0` | Xem `docker logs worker1` — thường master chưa sẵn sàng, DataNode tự retry |
-| Container bị OOM kill | Tăng RAM Docker Desktop (≥6GB) hoặc giảm `yarn.nodemanager.resource.memory-mb` |
-| Port bận | Đổi port host trong `docker-compose.yml`, vd `"19870:9870"` |
+| Node logs "keytabs NOT found from KDC" | `docker logs kdc` — KDC failed to provision; wait or restart the node |
+| `GSSException ... No valid credentials` | No kinit yet, or the ticket expired → `kinit -kt /etc/security/keytabs/root.keytab root` |
+| `Server not found in Kerberos database` | Missing principal (e.g. added worker4 but forgot to create its principal on the KDC) |
+| `Clock skew too great` | Clock drift — Docker uses the host clock so this is rare; `docker restart` the node |
+| `Live datanodes: 0` | `docker logs worker1`; usually kdc/master not ready yet — the DataNode retries on its own |
+| Container OOM-killed | Raise Docker Desktop memory or lower `mem_limit` + `yarn.nodemanager.resource.memory-mb` |
 
-## Bước tiếp theo gắn với production
+## What's still simplified compared to real production
 
-NameNode HA (standby + JournalNodes + ZKFC) · rack awareness · Kerberos · Spark on YARN.
+- **LinuxContainerExecutor**: production runs tasks as the submitting user's real identity (cgroups, secured); this lab uses DefaultContainerExecutor for simplicity
+- **Per-service keytabs distributed via scp/Ansible**: the lab shares a single volume
+- **SSL/TLS** (rpc.protection=privacy, HTTPS UIs): the lab only does authentication
+- **Replicated KDC + kprop**: the lab runs a single KDC
+- NameNode HA · rack awareness · multiple disks per DataNode

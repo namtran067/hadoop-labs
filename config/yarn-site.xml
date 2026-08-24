@@ -1,0 +1,78 @@
+<?xml version="1.0"?>
+<configuration>
+  <!-- NodeManagers register with the ResourceManager on master -->
+  <property>
+    <name>yarn.resourcemanager.hostname</name>
+    <value>master</value>
+  </property>
+
+  <property>
+    <name>yarn.nodemanager.aux-services</name>
+    <value>mapreduce_shuffle</value>
+  </property>
+
+  <!-- Resources each node advertises to YARN: ~7GB machine - ~450MB for daemons/OS -->
+  <property>
+    <name>yarn.nodemanager.resource.memory-mb</name>
+    <value>6656</value>
+  </property>
+  <property>
+    <name>yarn.nodemanager.resource.cpu-vcores</name>
+    <value>4</value>
+  </property>
+  <property>
+    <name>yarn.scheduler.minimum-allocation-mb</name>
+    <value>256</value>
+  </property>
+  <property>
+    <name>yarn.scheduler.maximum-allocation-mb</name>
+    <value>6656</value>
+  </property>
+
+  <property>
+    <name>yarn.nodemanager.vmem-check-enabled</name>
+    <value>false</value>
+  </property>
+
+  <!-- Task logs shipped to HDFS, viewable with: yarn logs -applicationId <id> -->
+  <property>
+    <name>yarn.log-aggregation-enable</name>
+    <value>true</value>
+  </property>
+
+  <!-- ===== SECURITY: ResourceManager ===== -->
+  <property>
+    <name>yarn.resourcemanager.principal</name>
+    <value>rm/_HOST@LAB.LOCAL</value>
+  </property>
+  <property>
+    <name>yarn.resourcemanager.keytab</name>
+    <value>/etc/security/keytabs/rm.keytab</value>
+  </property>
+  <property>
+    <name>yarn.resourcemanager.webapp.spnego-principal</name>
+    <value>HTTP/_HOST@LAB.LOCAL</value>
+  </property>
+  <property>
+    <name>yarn.resourcemanager.webapp.spnego-keytab-file</name>
+    <value>/etc/security/keytabs/http.keytab</value>
+  </property>
+
+  <!-- ===== SECURITY: NodeManager ===== -->
+  <property>
+    <name>yarn.nodemanager.principal</name>
+    <value>nm/_HOST@LAB.LOCAL</value>
+  </property>
+  <property>
+    <name>yarn.nodemanager.keytab</name>
+    <value>/etc/security/keytabs/nm.keytab</value>
+  </property>
+  <property>
+    <name>yarn.nodemanager.webapp.spnego-principal</name>
+    <value>HTTP/_HOST@LAB.LOCAL</value>
+  </property>
+  <property>
+    <name>yarn.nodemanager.webapp.spnego-keytab-file</name>
+    <value>/etc/security/keytabs/http.keytab</value>
+  </property>
+</configuration>

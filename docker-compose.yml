@@ -1,0 +1,68 @@
+# Each service = one "machine" in the cluster. Docker DNS resolves service names
+# for each other — equivalent to /etc/hosts + DNS on real machines.
+x-hadoop-node: &node
+  build: .
+  image: hadoop-lab:3.3.6
+  mem_limit: 7g
+
+services:
+  # ---- KDC: standalone Kerberos server (production usually has a dedicated AD/MIT box) ----
+  kdc:
+    <<: *node
+    container_name: kdc
+    hostname: kdc
+    mem_limit: 512m
+    volumes:
+      - kdcdb:/var/kerberos/krb5kdc     # principal database (stashed master key)
+      - keytabs:/keytabs                # where keytabs are exported for the nodes
+
+  master:                  # NameNode + ResourceManager + JobHistory
+    <<: *node
+    container_name: master
+    hostname: master
+    depends_on: [kdc]
+    ports:
+      - "9870:9870"        # NameNode UI
+      - "8088:8088"        # YARN ResourceManager UI
+      - "19888:19888"      # JobHistory UI
+    volumes:
+      - namenode:/data/hdfs/namenode
+      - keytabs:/etc/security/keytabs:ro
+
+  worker1:                 # DataNode + NodeManager
+    <<: *node
+    container_name: worker1
+    hostname: worker1
+    depends_on: [kdc]
+    ports: ["9864:9864"]
+    volumes:
+      - dn1:/data/hdfs/datanode
+      - keytabs:/etc/security/keytabs:ro
+
+  worker2:
+    <<: *node
+    container_name: worker2
+    hostname: worker2
+    depends_on: [kdc]
+    ports: ["9865:9864"]
+    volumes:
+      - dn2:/data/hdfs/datanode
+      - keytabs:/etc/security/keytabs:ro
+
+  worker3:
+    <<: *node
+    container_name: worker3
+    hostname: worker3
+    depends_on: [kdc]
+    ports: ["9866:9864"]
+    volumes:
+      - dn3:/data/hdfs/datanode
+      - keytabs:/etc/security/keytabs:ro
+
+volumes:
+  kdcdb:
+  keytabs:
+  namenode:
+  dn1:
+  dn2:
+  dn3:

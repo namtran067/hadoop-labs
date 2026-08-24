@@ -1,0 +1,50 @@
+<?xml version="1.0"?>
+<configuration>
+  <!-- NameNode address — every node reads this line to "find each other" -->
+  <property>
+    <name>fs.defaultFS</name>
+    <value>hdfs://master:9000</value>
+  </property>
+
+  <property>
+    <name>hadoop.tmp.dir</name>
+    <value>/data/tmp</value>
+  </property>
+
+  <!-- ===== SECURITY: Kerberos authentication for every RPC connection ===== -->
+  <property>
+    <name>hadoop.security.authentication</name>
+    <value>kerberos</value>
+  </property>
+  <property>
+    <name>hadoop.security.authorization</name>
+    <value>true</value>
+  </property>
+  <property>
+    <name>hadoop.rpc.protection</name>
+    <value>authentication</value>
+  </property>
+
+  <!-- Translate Kerberos principals into HDFS users: nn/master becomes superuser (running as root) -->
+  <property>
+    <name>hadoop.security.auth_to_local</name>
+    <value>RULE:[2:$1/$2@$0](nn/master@LAB.LOCAL)s/.*/root/
+RULE:[1:$1@$0](root@LAB.LOCAL)s/.*/root/
+RULE:[1:$1@$0](.*@LAB.LOCAL)s/@LAB.LOCAL//
+DEFAULT</value>
+  </property>
+
+  <!-- SPNEGO: Web UIs require a Kerberos ticket (production behavior) -->
+  <property>
+    <name>hadoop.http.authentication</name>
+    <value>kerberos</value>
+  </property>
+  <property>
+    <name>hadoop.http.authentication.kerberos.principal</name>
+    <value>HTTP/_HOST@LAB.LOCAL</value>
+  </property>
+  <property>
+    <name>hadoop.http.authentication.kerberos.keytab</name>
+    <value>/etc/security/keytabs/http.keytab</value>
+  </property>
+</configuration>

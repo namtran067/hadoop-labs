@@ -1,0 +1,83 @@
+<?xml version="1.0"?>
+<configuration>
+  <property>
+    <name>dfs.replication</name>
+    <value>2</value>
+  </property>
+
+  <!-- NameNode metadata — kept in a volume, survives restarts -->
+  <property>
+    <name>dfs.namenode.name.dir</name>
+    <value>file:///data/hdfs/namenode</value>
+  </property>
+
+  <!-- Data blocks on DataNodes -->
+  <property>
+    <name>dfs.datanode.data.dir</name>
+    <value>file:///data/hdfs/datanode</value>
+  </property>
+
+  <!-- Graceful node removal: list a node here, then run hdfs dfsadmin -refreshNodes -->
+  <property>
+    <name>dfs.hosts.exclude</name>
+    <value>/etc/hadoop/exclude</value>
+  </property>
+
+  <!-- The 3 settings below are for Docker/dev — detect a dead DataNode in ~66s (production default ~10 min) -->
+  <property>
+    <name>dfs.namenode.datanode.registration.ip-hostname-check</name>
+    <value>false</value>
+  </property>
+  <property>
+    <name>dfs.namenode.heartbeat.recheck-interval</name>
+    <value>30000</value>
+  </property>
+  <property>
+    <name>dfs.heartbeat.interval</name>
+    <value>3</value>
+  </property>
+
+  <!-- ===== SECURITY: NameNode ===== -->
+  <property>
+    <name>dfs.namenode.kerberos.principal</name>
+    <value>nn/_HOST@LAB.LOCAL</value>
+  </property>
+  <property>
+    <name>dfs.namenode.keytab.file</name>
+    <value>/etc/security/keytabs/nn.keytab</value>
+  </property>
+  <property>
+    <name>dfs.namenode.kerberos.internal.spnego.principal</name>
+    <value>HTTP/_HOST@LAB.LOCAL</value>
+  </property>
+
+  <!-- ===== SECURITY: DataNode (SASL — no privileged port needed) ===== -->
+  <property>
+    <name>dfs.datanode.kerberos.principal</name>
+    <value>dn/_HOST@LAB.LOCAL</value>
+  </property>
+  <property>
+    <name>dfs.datanode.keytab.file</name>
+    <value>/etc/security/keytabs/dn.keytab</value>
+  </property>
+  <property>
+    <name>dfs.data.transfer.protection</name>
+    <value>authentication</value>
+  </property>
+
+  <!-- Block access tokens: clients never touch the NameNode per block; tokens are signed + expiring -->
+  <property>
+    <name>dfs.block.access.token.enable</name>
+    <value>true</value>
+  </property>
+
+  <!-- WebHDFS SPNEGO -->
+  <property>
+    <name>dfs.web.authentication.kerberos.principal</name>
+    <value>HTTP/_HOST@LAB.LOCAL</value>
+  </property>
+  <property>
+    <name>dfs.web.authentication.kerberos.keytab</name>
+    <value>/etc/security/keytabs/http.keytab</value>
+  </property>
+</configuration>
